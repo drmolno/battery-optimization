@@ -11,3 +11,4 @@ gurobi.log
 /live/
 .DS_Store
 /_site/
+/*.db

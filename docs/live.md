@@ -104,6 +104,8 @@ The rules also need 28 and 42 scored days before they can go off.
 
 ## Storage
 
+Example queries are in [sql/](../sql/README.md).
+
 - `live.db`, public, on the `live-data` branch: `runs`, `bids`, `forecasts`,
   `schedules`, `daily_results`, `input_checks`
   ([schema](../src/bessopt/live/schema.sql)). The GitHub Actions run linked in
@@ -117,4 +119,5 @@ The rules also need 28 and 42 scored days before they can go off.
 
 `site.yml` rebuilds one static page after every live run, also after a failed
 one, and publishes it with GitHub Pages. It is built from `live.db` alone, so it
-never sees market prices or the ENTSO-E key.
+never sees market prices or the ENTSO-E key. The same job makes `card.svg`, the
+image with the key figures in the README.

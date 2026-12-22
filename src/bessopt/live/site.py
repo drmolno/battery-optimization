@@ -14,7 +14,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from bessopt.live.health import ERROR_DAYS, ERROR_LIMIT, MARKET_TZ, PROFIT_DAYS, performance
+from bessopt.live.health import BEST, ERROR_DAYS, ERROR_LIMIT, LEAR, MARKET_TZ, NAIVE, PROFIT_DAYS, performance
 
 TEMPLATE = Path(__file__).with_name("site.html")
 DAYS_WITH_DETAIL = 60
@@ -85,6 +85,46 @@ def render(data: dict) -> str:
     return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", payload, 1)
 
 
+def card(data: dict) -> str:
+    """The key figures as an image, so that the README is never out of date."""
+    results = data["results"]
+    days = {s: [r for r in results if r["strategy"] == s] for s in (LEAR, NAIVE, BEST)}
+    total = {s: sum(r["profit_eur"] for r in rows) for s, rows in days.items()}
+    n = len(days[LEAR])
+    bids = [b["status"] for b in data["bids"] if b["strategy"] == LEAR]
+
+    def nice(day: str) -> str:
+        d = dt.date.fromisoformat(day)
+        return f"{d.day} {d:%b %Y}"
+
+    def per_day(s: str) -> tuple[str, str]:
+        if not n:
+            return "–", "no day scored yet"
+        share = f"{100 * total[s] / total[BEST]:.0f} % of perfect foresight" if total[BEST] > 0 else "after wear"
+        return f"{total[s] / n:,.0f}".replace("-", "\u2212"), share
+
+    first = nice(data["bids"][0]["delivery_date"]) if data["bids"] else "–"
+    tiles = [
+        ("First delivery day", first, f"scored up to {nice(days[LEAR][-1]['delivery_date'])}" if n else "no day scored yet"),
+        ("Days run", str(bids.count("live")), f"{bids.count('missed')} missed"),
+        ("LEAR, EUR per day", *per_day(LEAR)),
+        ("Naive, EUR per day", *per_day(NAIVE)),
+    ]
+    text = "".join(
+        f'<g transform="translate({20 + 210 * i} 0)"><text class="m" y="30">{a}</text>'
+        f'<text class="v" y="62">{b}</text><text class="m" y="86">{c}</text></g>'
+        for i, (a, b, c) in enumerate(tiles)
+    )
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 106" width="860" height="106" role="img">'
+        "<title>Live results</title><style>"
+        "rect{fill:#fff;stroke:#e2e2df}text{font-family:system-ui,sans-serif;fill:#191919}"
+        ".m{font-size:14px;fill:#666}.v{font-size:26px;font-weight:600}"
+        "@media(prefers-color-scheme:dark){rect{fill:#191919;stroke:#333}text{fill:#efefef}.m{fill:#9c9c9c}}"
+        f'</style><rect x=".5" y=".5" width="859" height="105" rx="8"/>{text}</svg>'
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m bessopt.live.site")
     ap.add_argument("--db", type=Path, required=True)
@@ -97,6 +137,7 @@ def main() -> None:
     con.close()
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "index.html").write_text(render(data), encoding="utf-8")
+    (args.out / "card.svg").write_text(card(data), encoding="utf-8")
     (args.out / "live.db").write_bytes(args.db.read_bytes())
 
 

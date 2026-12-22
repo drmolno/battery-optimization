@@ -23,6 +23,11 @@ profits settled at real prices. Main findings:
 *Cumulative profit after wear, every day settled at real prices. Perfect
 foresight is an upper bound that no strategy can reach.*
 
+The model has also been running **live** since December 2026: every day it
+commits a schedule before the auction closes and is scored afterwards. See
+[Live results](#4-live-results) and the
+[status page](https://drmolno.github.io/battery-optimization/).
+
 **Status:** work in progress. Next steps are combining day-ahead trading
 with a frequency reserve market and the project economics (see
 *Conclusions and future work*).
@@ -306,7 +311,41 @@ midnight, in the cheapest hours of the night (59 EUR/MWh on average at
 00-05h), still ahead of the morning peak. All results in this README use
 the normal 5 % limit only.
 
-## 4. Conclusions and future work
+## 4. Live results
+
+A backtest can always contain hidden hindsight. A live run cannot, so since
+delivery day 23 December 2026 the project also runs every day on GitHub
+Actions. It forecasts tomorrow's prices, stores one fixed schedule per
+strategy before gate closure, and scores the schedules once the auction prices
+are published. Nothing is traded.
+
+[![Live results: first day, days run and missed, profit of LEAR and naive](https://drmolno.github.io/battery-optimization/card.svg)](https://drmolno.github.io/battery-optimization/)
+
+*Updated after every run. Profit is after wear, and a missed day counts as
+zero. The [status page](https://drmolno.github.io/battery-optimization/) shows
+every day, including forecasts and schedules.*
+
+**No conclusions yet.** Single days vary a lot: in the backtest, LEAR earned
+less than naive on 32 % of days. A few weeks of live results neither confirm
+nor contradict the results above. The first day is also flattered, because each
+battery starts with 10 MWh it did not pay for.
+
+**Not the same model as above.** The backtest uses the wind forecast for
+day D. ENTSO-E only has to publish that forecast by 18:00 on D-1, after gate
+closure, and on the first live day it was not out in time. The live model
+therefore runs without it. On the same 650 backtest days that version earns
+1,463 instead of 1,493 EUR/day, or 80.7 % of perfect foresight instead of
+82.3 %.
+
+**What keeps the record honest.** The database refuses a forecast made after
+gate closure. Stored rows are never changed, a missed day stays missed, and
+each forecast records its code version and training period.
+
+- [Rules and method decisions](docs/live.md)
+- [Runbook: what can break and what to do](docs/runbook.md)
+- [SQL queries on the results](sql/README.md)
+
+## 5. Conclusions and future work
 
 For a price-taking battery trading only day-ahead in SE4, the value comes
 from forecasting the daily price shape. A standard LASSO forecast captures
@@ -617,7 +656,9 @@ src/bessopt/
   optim/battery.py           daily dispatch LP (cvxpy, compiled once, re-solved daily)
   optim/stochastic.py        two-stage stochastic bid curves
   backtest/                  strategies, rolling backtest, settlement
+  live/                      daily live run, SQLite storage, status page, alerts
 scripts/                     runnable experiments
+sql/                         analysis queries on the live results
 tests/
 ```
 
