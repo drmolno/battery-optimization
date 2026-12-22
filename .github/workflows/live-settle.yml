@@ -1,0 +1,31 @@
+name: Live settle
+
+on:
+  schedule:
+    # Prices are published at about 12:45. Later slots catch delays.
+    - cron: "47 13 * * *"
+      timezone: Europe/Stockholm
+    - cron: "17 15 * * *"
+      timezone: Europe/Stockholm
+    - cron: "17 18 * * *"
+      timezone: Europe/Stockholm
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Both live jobs write the same database, so never run two at once.
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/live
+        with:
+          job: settle
+          api-key: ${{ secrets.ENTSOE_API_KEY }}

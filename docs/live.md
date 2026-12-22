@@ -1,0 +1,84 @@
+# Live run: rules and decisions
+
+Two jobs run every day for delivery day D = tomorrow (Stockholm time):
+
+- `python -m bessopt.live forecast`, before gate closure (12:00): fetch data,
+  forecast prices, optimize and store one schedule per strategy.
+- `python -m bessopt.live settle`, after prices are published: record missed
+  days, then score each stored schedule at the real prices.
+
+The model, optimizer and settlement are the backtest's own functions.
+
+## Rules
+
+- A bid counts as live only if it is stored before gate closure. Runs stop
+  storing five minutes early, to leave time to publish the result.
+- Rows are only inserted, never changed. Rerunning a job does nothing.
+- A day without a stored bid is recorded as missed: no trades, zero profit,
+  state of charge unchanged. It cannot be filled in later.
+- Each bid stores its creation time, code version and training period.
+- Naive and LEAR are independent: one can be live while the other is missed.
+- Perfect foresight is computed at settlement for every day, including missed
+  ones, with its own state of charge.
+- All strategies start with 10 MWh, as in the backtest.
+
+## Method decisions
+
+**LEAR runs without the wind forecast for D** (strategy `lear_no_wind_d0`,
+decided 2026-12-22). EU Regulation 543/2013 requires the load forecast two
+hours before gate closure (Art. 6), but the wind and solar forecast only by
+18:00 on D-1 (Art. 14). On 2026-12-22 the wind forecast for the next day was
+still missing on ENTSO-E at 10:56. The model still uses D-1's wind forecast.
+
+The backtest in the README does use the wind forecast for D. Comparable
+backtest numbers for the live model, same 650 days (2025-01-01 to 2026-10-12):
+
+| LEAR | EUR/day | Share of perfect foresight |
+|---|---:|---:|
+| with wind for D (README) | 1,493 | 82.3 % |
+| without wind for D (live) | 1,463 | 80.7 % |
+
+The difference is −31 ± 7 EUR/day (one standard error).
+
+**Possible later addition: a LEAR variant with the wind forecast for D.** Every
+run logs in `input_checks` whether that forecast is published yet. If it turns
+out to arrive reliably before gate closure, or another source has it in time,
+add the variant as a *separate strategy* with its own start date. Do not switch
+the existing one, so that each track record comes from a single model.
+
+**Refitting.** The backtest refits every 7 days from 2025-01-01, always a
+Wednesday. Live runs refit from scratch each day with training data ending the
+day before the latest such Wednesday, which gives the same model.
+
+**Missing inputs.** Until 10:30 LEAR waits for missing inputs. After that each
+missing one is copied from the last complete day, at most 7 days back, and
+named in `bids.filled_inputs`. The backtest already did this for load and
+wind; for neighbouring prices it is new. Filled values are never used for
+training. Cost on 322 backtest days (every second week, each day started at
+1 MWh), when the input is one day older than it should be:
+
+| Missing input | EUR/day | Change vs complete inputs |
+|---|---:|---:|
+| none | 1,471 | |
+| DE-LU price, D-1 | 1,466 | −6 ± 10 |
+| DK2 price, D-1 | 1,453 | −19 ± 11 |
+| SE3 price, D-1 | 1,451 | −20 ± 7 |
+| wind forecast, D-1 | 1,469 | −2 ± 8 |
+| load forecast, D | 1,386 | −85 ± 20 |
+| all of these | 1,334 | −137 ± 21 |
+| *naive strategy, for comparison* | 1,214 | −257 ± 31 |
+
+SE4's own prices for D-1 are not filled: both strategies depend on them, so
+without them the day is missed. If a whole series cannot be downloaded, LEAR
+fails for that run and naive still goes ahead.
+
+## Storage
+
+- `live.db`, public, on the `live-data` branch: `runs`, `bids`, `forecasts`,
+  `schedules`, `daily_results`, `input_checks`
+  ([schema](../src/bessopt/live/schema.sql)). The GitHub Actions run linked in
+  `runs.run_url` is independent evidence of when a forecast was made; commit
+  dates alone are not, since they can be set freely.
+- `prices.db`, private, in the Actions cache: day-ahead prices. They are not
+  published, because it is not confirmed that ENTSO-E allows it. For the same
+  reason the naive forecast, which is D-1's prices, is not stored in `live.db`.

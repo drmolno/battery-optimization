@@ -5,8 +5,10 @@ features are restricted to information available at gate closure (12:00 D-1):
 
 * SE4 prices of D-1 at 15-min resolution, and hourly means of D-2, D-3, D-7
 * hourly prices of coupled zones on D-1
-* TSO load and wind forecasts for D and D-1 (hourly; published before
-  gate closure)
+* TSO load and wind forecasts for D and D-1 (hourly). The load forecast for D
+  is due two hours before gate closure, but the wind forecast for D is only
+  due at 18:00 on D-1 (Regulation 543/2013, Art. 6 and 14), so it can be
+  missing at gate closure. `wind_d0=False` leaves it out; live runs do this.
 * day-of-week dummies, a 15-min-MTU regime dummy, and a flag for days whose
   exogenous forecasts were missing and imputed
 * optionally (`holidays=True`) Swedish holiday flags for D and D-1; tried,
@@ -106,18 +108,27 @@ def build_dataset(
     load_fc: pd.Series,
     wind_fc: pd.Series,
     holidays: bool = False,
+    wind_d0: bool = True,
+    last_day: dt.date | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return (X, Y) indexed by delivery date (naive midnight timestamps).
 
     X has a row for every day whose features are computable, including days
     whose prices are not yet known (the day being forecast). Y has the 96
     quarter-hour prices where known.
+
+    ``wind_d0=False`` drops the wind forecast for D and keeps only D-1's.
+    ``last_day`` sets the last row explicitly; exogenous forecasts missing up
+    to that day are imputed and flagged. By default the last row is the last
+    day covered by the exogenous forecasts.
     """
     Y = daily_matrix(prices, "15min")
     Ph = daily_matrix(prices, "1h")
 
-    last_exog = min(load_fc.dropna().index.max(), wind_fc.dropna().index.max())
-    days = pd.date_range(Y.index.min(), pd.Timestamp(last_exog.date()), freq="D")
+    if last_day is None:
+        ends = [load_fc.dropna().index.max()] + ([wind_fc.dropna().index.max()] if wind_d0 else [])
+        last_day = min(ends).date()
+    days = pd.date_range(Y.index.min(), pd.Timestamp(last_day), freq="D")
 
     L, l_miss = _impute_days(daily_matrix(load_fc, "1h"), days)
     W, w_miss = _impute_days(daily_matrix(wind_fc, "1h"), days)
@@ -133,9 +144,11 @@ def build_dataset(
     blocks += [
         L.add_prefix("load_d0_"),
         _lag(L, 1, "load_d1_"),
-        W.add_prefix("wind_d0_"),
+        *([W.add_prefix("wind_d0_")] if wind_d0 else []),
         _lag(W, 1, "wind_d1_"),
     ]
+    if not wind_d0:
+        w_miss = w_miss.shift(1, fill_value=False)  # only D-1's wind is used
 
     X = pd.concat([b.reindex(days) for b in blocks], axis=1)
     dow = pd.get_dummies(days.dayofweek, prefix="dow", drop_first=True, dtype=float)

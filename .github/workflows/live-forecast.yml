@@ -1,0 +1,36 @@
+name: Live forecast
+
+on:
+  schedule:
+    # Gate closure is 12:00. Several slots, because GitHub can delay or drop runs;
+    # once both forecasts are stored, later slots do nothing.
+    - cron: "17 8 * * *"
+      timezone: Europe/Stockholm
+    - cron: "17 9 * * *"
+      timezone: Europe/Stockholm
+    - cron: "17 10 * * *"
+      timezone: Europe/Stockholm
+    - cron: "47 10 * * *"
+      timezone: Europe/Stockholm
+    - cron: "17 11 * * *"
+      timezone: Europe/Stockholm
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Both live jobs write the same database, so never run two at once.
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/live
+        with:
+          job: forecast
+          api-key: ${{ secrets.ENTSOE_API_KEY }}

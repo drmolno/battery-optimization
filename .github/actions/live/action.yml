@@ -1,0 +1,64 @@
+name: Live job
+description: Run one live job and publish its results on the live-data branch
+
+inputs:
+  job:
+    description: forecast or settle
+    required: true
+  api-key:
+    description: ENTSO-E API key
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The published database lives on its own branch, checked out in live/.
+    - uses: actions/checkout@v4
+      with:
+        ref: live-data
+        path: live
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.15"
+        cache: pip
+    - shell: bash
+      run: pip install -e . -c constraints-live.txt
+
+    # Caches cannot be changed once written, so each run saves a new one and
+    # the next run restores the latest. If all are lost, data is refetched.
+    - uses: actions/cache/restore@v4
+      with:
+        path: data/cache
+        key: entsoe-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: entsoe-
+
+    - shell: bash
+      env:
+        ENTSOE_API_KEY: ${{ inputs.api-key }}
+        JOB: ${{ inputs.job }}
+        TZ: Europe/Stockholm
+      run: python -W ignore -m bessopt.live "$JOB"
+
+    # Also after a failed run, so that the failure itself is recorded.
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: live
+      env:
+        JOB: ${{ inputs.job }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add live.db
+        git diff --cached --quiet && exit 0
+        git commit -q -m "$JOB run ${{ github.run_id }}"
+        for i in 1 2 3; do
+          timeout 40 git push -q origin HEAD:live-data && exit 0
+          sleep 5
+        done
+        exit 1
+
+    - if: ${{ !cancelled() }}
+      uses: actions/cache/save@v4
+      with:
+        path: data/cache
+        key: entsoe-${{ github.run_id }}-${{ github.run_attempt }}

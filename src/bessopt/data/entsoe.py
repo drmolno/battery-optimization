@@ -6,8 +6,11 @@ time and cache it per month under ``data/cache/entsoe/``.
 Availability at gate closure (12:00 D-1), which the forecaster must respect:
 
 * day-ahead prices for D-1 and earlier (published ~12:45 on D-2);
-* TSO day-ahead load forecast and wind/solar forecasts for D (published
-  before gate closure by regulation, typically in the morning of D-1);
+* TSO day-ahead load forecast for D (due two hours before gate closure,
+  Regulation 543/2013 Art. 6);
+* wind/solar forecasts for D-1. Those for D are only due at 18:00 on D-1
+  (Art. 14), so they can be missing at gate closure. The backtest uses the
+  wind forecast for D; live runs do not (docs/live.md);
 * prices of neighbouring zones follow the same rule as SE4 prices.
 """
 
@@ -64,3 +67,14 @@ def wind_solar_forecast(start, end, zone: str = ENTSOE_ZONE) -> pd.DataFrame:
         return df
 
     return cached_monthly("entsoe", f"windsolarfc_{zone}", _ts(start), _ts(end), fetch)
+
+
+def has_forecast(kind: str, start, end, zone: str = ENTSOE_ZONE) -> bool:
+    """Whether a ``"load"`` or ``"wind_solar"`` forecast is published now (never cached)."""
+    from entsoe.exceptions import NoMatchingDataError
+
+    query = {"load": _client().query_load_forecast, "wind_solar": _client().query_wind_and_solar_forecast}[kind]
+    try:
+        return not query(zone, start=_ts(start), end=_ts(end)).empty
+    except NoMatchingDataError:
+        return False

@@ -8,3 +8,5 @@ results/
 *.log
 gurobi.log
 .ipynb_checkpoints/
+/live/
+.DS_Store
