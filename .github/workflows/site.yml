@@ -1,0 +1,42 @@
+name: Site
+
+on:
+  # After every live run, also a failed one, so the page shows the failure.
+  workflow_run:
+    workflows: [Live forecast, Live settle]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [src/bessopt/live/site.*, .github/workflows/site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: live-data
+          path: live
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Standard library only: nothing to install.
+      - run: PYTHONPATH=src python -m bessopt.live.site --db live/live.db --out _site
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4

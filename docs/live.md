@@ -82,3 +82,9 @@ fails for that run and naive still goes ahead.
 - `prices.db`, private, in the Actions cache: day-ahead prices. They are not
   published, because it is not confirmed that ENTSO-E allows it. For the same
   reason the naive forecast, which is D-1's prices, is not stored in `live.db`.
+
+## Status page
+
+`site.yml` rebuilds one static page after every live run, also after a failed
+one, and publishes it with GitHub Pages. It is built from `live.db` alone, so it
+never sees market prices or the ENTSO-E key.
