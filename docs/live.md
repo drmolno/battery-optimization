@@ -72,6 +72,36 @@ SE4's own prices for D-1 are not filled: both strategies depend on them, so
 without them the day is missed. If a whole series cannot be downloaded, LEAR
 fails for that run and naive still goes ahead.
 
+## Monitoring
+
+`watch.yml` checks the live run after every job and at 11:07, 12:07 and 19:07. It
+opens one GitHub issue per kind of problem and closes it when the problem is gone.
+[runbook.md](runbook.md) says what to do in each case.
+
+**Alert levels for the model** (chosen 2026-12-22 on the 650 backtest days of the
+live model). Single days are too noisy: LEAR earned less than naive on 32 % of
+them. Two rules on rolling windows of scored days, leaving out missed days:
+
+- LEAR's profit over 28 days is below naive's, or
+- LEAR's error over 42 days is above 0.9 times naive's.
+
+To test them, a fault was put into the backtest at different start days:
+
+| Rule | False alarms per year | Forecast one hour late | Two hours late | Week-old forecast | No better than naive |
+|---|---:|---:|---:|---:|---:|
+| profit, 28 days | 0 | 18 days | 7 days | 48 days (75 %) | 28 days (90 %) |
+| error, 42 days | 0 | not found (42 %) | 32 days (90 %) | 18 days | 29 days |
+| **either (used)** | **0** | **18 days** | **7 days** | **16 days** | **25 days** |
+| share of perfect foresight < 65 %, 28 days | 1.7 | 19 days (95 %) | 7 days | 54 days (72 %) | 33 days (89 %) |
+
+Each cell is the median number of days until the alarm; the percentage is how often
+it went off within 90 days, if not always. The share of perfect foresight is shown
+on the status page but raises no alarm: its normal range overlaps with naive's.
+
+Limits: the levels were chosen on the same days they were tested on, and those hold
+only about 15 separate 42-day windows. So "0 false alarms" means rare, not never.
+The rules also need 28 and 42 scored days before they can go off.
+
 ## Storage
 
 - `live.db`, public, on the `live-data` branch: `runs`, `bids`, `forecasts`,

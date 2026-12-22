@@ -1,0 +1,44 @@
+name: Watch
+
+on:
+  # After every live run, also a failed one.
+  workflow_run:
+    workflows: [Live forecast, Live settle]
+    types: [completed]
+  # On its own clock too: a run that never starts cannot report itself.
+  schedule:
+    - cron: "7 11 * * *" # still time to start a forecast by hand
+      timezone: Europe/Stockholm
+    - cron: "7 12 * * *" # gate closed
+      timezone: Europe/Stockholm
+    - cron: "7 19 * * *" # after the last scoring slot
+      timezone: Europe/Stockholm
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+# One at a time, so two checks cannot open the same issue twice.
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: live-data
+          path: live
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Standard library only: nothing to install.
+      - run: PYTHONPATH=src python -m bessopt.live.health --db live/live.db --issues
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -7,7 +7,7 @@ on:
     types: [completed]
   push:
     branches: [main]
-    paths: [src/bessopt/live/site.*, .github/workflows/site.yml]
+    paths: [src/bessopt/live/site.*, src/bessopt/live/health.py, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:

@@ -60,8 +60,9 @@ summary { cursor: pointer; }
 <main>
   <h1>SE4 battery, live results</h1>
   <p>Every morning a model forecasts tomorrow's electricity prices in southern Sweden and fixes a schedule for a
-     hypothetical 10 MW / 20 MWh battery before the auction closes at 12:00. Once the real prices are out, the schedule
-     is scored against them. No real trading.</p>
+     hypothetical 10 MW / 20 MWh battery before the auction closes at 12:00. The auction result, with
+     the real prices for every quarter-hour of the delivery day, is published at about 12:45 the day before. Each
+     schedule is then scored against it, so a delivery day can have a score before it begins. No real trading.</p>
   <p class="small"><a href="https://github.com/drmolno/battery-optimization">Code and backtest</a> ·
      <a href="https://github.com/drmolno/battery-optimization/blob/main/docs/live.md">Rules</a> ·
      <a href="live.db" download>Database (SQLite)</a></p>
@@ -71,6 +72,11 @@ summary { cursor: pointer; }
     <div class="head"><h2 id="h-record">Track record</h2></div>
     <dl class="tiles" id="tiles"></dl>
     <p class="small muted" id="caveat" style="margin-top:16px"></p>
+  </section>
+  <section aria-labelledby="h-check">
+    <div class="head"><h2 id="h-check">Is the model still working?</h2></div>
+    <div class="scroll" id="check"></div>
+    <p class="small muted" id="checknote" style="margin-top:12px"></p>
   </section>
   <section aria-labelledby="h-day">
     <div class="head"><h2 id="h-day">Forecast and schedule</h2><label class="small">Delivery day <select id="day"></select></label></div>
@@ -112,15 +118,17 @@ function status() {
   const say = (kind, text) => out.push(el("li", {}, el("span", { className: "icon " + kind, textContent: { good: "✓", bad: "✕", wait: "…" }[kind], ariaHidden: "true" }), el("span", { textContent: text })));
   for (const s of [LEAR, NAIVE]) {
     const b = pick(DATA.bids, tomorrow, s);
-    if (b && b.status === "live") say("good", `${NAME[s]} schedule for ${nice(tomorrow)} stored at ${clock(b.created_at)}, before the auction closed.` + (b.filled_inputs ? ` Filled from an earlier day: ${b.filled_inputs}.` : ""));
-    else if (b || hour >= 12) say("bad", `${NAME[s]} missed ${nice(tomorrow)}: no schedule was stored in time.`);
-    else say("wait", `${NAME[s]} schedule for ${nice(tomorrow)} is not stored yet. The deadline is 12:00.`);
+    if (b && b.status === "live") say("good", `${NAME[s]} schedule for delivery on ${nice(tomorrow)} stored at ${clock(b.created_at)}, before the auction closed.` + (b.filled_inputs ? ` Filled from an earlier day: ${b.filled_inputs}.` : ""));
+    else if (b || hour >= 12) say("bad", `${NAME[s]} missed delivery day ${nice(tomorrow)}: no schedule was stored in time.`);
+    else say("wait", `${NAME[s]} schedule for delivery on ${nice(tomorrow)} is not stored yet. The deadline is 12:00.`);
   }
   const last = settledDays.at(-1), due = hour >= 19 ? tomorrow : today;
   if (!last) say("wait", "No day has been scored yet.");
-  else if (last >= due) say("good", `Scored up to ${nice(last)}.`);
+  else if (last >= due) say("good", `Scored up to delivery day ${nice(last)}.`);
   else if (DATA.bids.some(b => b.delivery_date > last && b.delivery_date <= due)) say("bad", `Scoring is behind: the latest scored day is ${nice(last)}.`);
-  else say("good", `Scored up to ${nice(last)}.`);
+  else say("good", `Scored up to delivery day ${nice(last)}.`);
+  const c = DATA.check;
+  if (c.profit_alert || c.error_alert) say("bad", "LEAR is doing worse than the backtest suggests. See the model check below.");
   const run = DATA.runs[0];
   if (run) {
     const age = (now - new Date(run.finished_at)) / 36e5;
@@ -144,7 +152,7 @@ function tiles() {
   const n = settledDays.length, best = sum(BEST);
   const tile = (label, value, note) => el("div", {}, el("dt", { textContent: label }), el("dd", {}, value, el("small", { textContent: note })));
   const list = [
-    tile("Days scored", String(n), days.length ? `first day ${nice(days[0])}` : "no forecasts yet"),
+    tile("Days scored", String(n), days.length ? `first delivery day ${nice(days[0])}` : "no forecasts yet"),
     tile("Days LEAR missed", String(missed), `of ${days.length} so far`),
   ];
   for (const s of [LEAR, NAIVE]) {
@@ -155,6 +163,20 @@ function tiles() {
   const b = DATA.backtest;
   $("caveat").textContent = `In the 650-day backtest LEAR made ${eur(b.eur_per_day)} EUR per day (${Math.round(100 * b.share)} % of perfect foresight) and naive ${eur(b.naive_eur_per_day)} (${Math.round(100 * b.naive_share)} %). ` +
     "Single days vary a lot, so a few weeks of live results neither confirm nor contradict that. Missed days count as zero profit.";
+}
+
+/* ---- model check ---- */
+function check() {
+  const c = DATA.check, pct = v => `${Math.round(100 * v)} %`;
+  const row = (name, value, fmt, n, window, [lo, hi], alarm, alert) => [{ cls: "wrap", text: name }, num(value === null ? "–" : fmt(value)),
+    !alarm ? "no alert" : n < window ? "too few days" : alert ? { node: el("strong", { textContent: "✕ alert" }) } : "✓ fine",
+    num(`${n} of ${window}`), num(`${fmt(lo)} to ${fmt(hi)}`), alarm];
+  $("check").replaceChildren(table(["Latest scored days", num("Live"), "Result", num("Days"), num("Usual range in backtest"), "Alert if"], [
+    row("LEAR minus naive, EUR per day", c.gain, eur, c.profit_days, c.profit_window, c.ranges.gain, "below 0", c.profit_alert),
+    row("LEAR error divided by naive error", c.error, v => dec(v, 2), c.error_days, c.error_window, c.ranges.error, `above ${c.error_limit}`, c.error_alert),
+    row("LEAR share of perfect foresight", c.share, pct, c.profit_days, c.profit_window, c.ranges.share, "", false)]));
+  $("checknote").textContent = "The usual range holds 90 % of windows of that length in the backtest. Until the window is full, the live value can easily lie outside it. " +
+    "Neither alert would have gone off in the 650 backtest days. Missed days are left out.";
 }
 
 /* ---- charts ---- */
@@ -266,7 +288,7 @@ function runs() {
     : el("p", { className: "muted", textContent: "No runs yet." }));
 }
 
-status(); tiles(); profit(); daily(); runs();
+status(); tiles(); check(); profit(); daily(); runs();
 const dayList = Object.keys(DATA.details).reverse();
 $("day").replaceChildren(...dayList.map(d => el("option", { value: d, textContent: nice(d) })));
 $("day").parentElement.hidden = !dayList.length;

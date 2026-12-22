@@ -13,14 +13,16 @@ import datetime as dt
 import json
 import sqlite3
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-MARKET_TZ = ZoneInfo("Europe/Stockholm")
+from bessopt.live.health import ERROR_DAYS, ERROR_LIMIT, MARKET_TZ, PROFIT_DAYS, performance
+
 TEMPLATE = Path(__file__).with_name("site.html")
 DAYS_WITH_DETAIL = 60
 RUNS_SHOWN = 12
 # Same model on the README's 650 backtest days; see docs/live.md.
 BACKTEST = {"eur_per_day": 1463, "share": 0.807, "naive_eur_per_day": 1221, "naive_share": 0.67}
+# 5 % and 95 % points of the same rolling windows in the backtest.
+RANGES = {"gain": (88, 518), "share": (0.66, 0.90), "error": (0.61, 0.83)}
 
 
 def _clock(utc_text: str) -> str:
@@ -68,7 +70,13 @@ def collect(con: sqlite3.Connection) -> dict:
         "SELECT job, delivery_date, finished_at, status, message, run_url FROM runs ORDER BY finished_at DESC LIMIT ?",
         RUNS_SHOWN,
     )
-    return {"bids": bids, "results": results, "details": details, "inputs": inputs, "runs": runs, "backtest": BACKTEST}
+    check = performance(con) | {
+        "ranges": RANGES, "profit_window": PROFIT_DAYS, "error_window": ERROR_DAYS, "error_limit": ERROR_LIMIT,
+    }
+    return {
+        "bids": bids, "results": results, "details": details, "inputs": inputs, "runs": runs,
+        "backtest": BACKTEST, "check": check,
+    }
 
 
 def render(data: dict) -> str:
