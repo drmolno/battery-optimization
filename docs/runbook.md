@@ -93,8 +93,27 @@ The levels never went off in the 650 backtest days, so look for a fault first:
 either, there is no issue. The status page then says "No run since …" after 26 hours.
 
 1. Start today's job by hand.
-2. Check that *Live forecast*, *Live settle* and *Watch* are enabled on the Actions
+2. The runs are normally started by an [outside timer](live.md#what-starts-the-runs).
+   Look at the job's history on [cron-job.org](https://console.cron-job.org/jobs):
+   - **401:** the GitHub token has expired or is wrong. See
+     [Replace the timer's token](#replace-the-timers-token).
+   - **403 or 404:** the token lacks *Actions: write* or access to this repository.
+   - **Disabled:** cron-job.org switches a job off after about 25 failures in a
+     row. Fix the cause, then enable it again.
+3. Check that *Live forecast*, *Live settle* and *Watch* are enabled on the Actions
    page. GitHub disables schedules in public repositories after 60 days without
    activity.
-3. Look at [githubstatus.com](https://www.githubstatus.com). GitHub does not promise
-   that scheduled runs start on time, or at all.
+4. Look at [githubstatus.com](https://www.githubstatus.com). GitHub's own schedule
+   is only a fallback: its runs can start many hours late, or not at all.
+
+## Replace the timer's token
+
+The token has an end date. When it passes, every timer job fails with 401 and
+cron-job.org sends an email. To replace it, before or after that date:
+
+1. On GitHub, open *Settings > Developer settings > Fine-grained tokens* and
+   regenerate the token. It needs access to this repository only, with
+   *Actions: Read and write*.
+2. On cron-job.org, open each of the three jobs, go to *Advanced* and set the
+   `Authorization` header to `Bearer `, one space, and the new token.
+3. Press *Test run* in *Battery watch*. A 2xx answer means it works.

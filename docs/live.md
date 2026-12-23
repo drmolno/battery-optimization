@@ -74,7 +74,7 @@ fails for that run and naive still goes ahead.
 
 ## Monitoring
 
-`watch.yml` checks the live run after every job and at 11:07, 12:07 and 19:07. It
+`watch.yml` checks the live run after every job and at [fixed times](#what-starts-the-runs). It
 opens one GitHub issue per kind of problem and closes it when the problem is gone.
 [runbook.md](runbook.md) says what to do in each case.
 
@@ -101,6 +101,23 @@ on the status page but raises no alarm: its normal range overlaps with naive's.
 Limits: the levels were chosen on the same days they were tested on, and those hold
 only about 15 separate 42-day windows. So "0 false alarms" means rare, not never.
 The rules also need 28 and 42 scored days before they can go off.
+
+## What starts the runs
+
+GitHub's own schedule is too late for a noon deadline: on the first day its runs
+started 5 to 7 hours after their time. An outside timer, cron-job.org, therefore
+starts the same workflows through GitHub's API (Stockholm time):
+
+| Job | Times |
+|---|---|
+| Forecast | 10:10, 10:40, 11:10, 11:40 |
+| Scoring | 13:20, 15:20, 18:20 |
+| Watch | 11:10, 12:10, 19:10 |
+
+GitHub's schedule stays on as a fallback. Extra runs do no harm, because a stored
+forecast is never changed. The timer's GitHub token can start, cancel and
+disable workflows in this repository. It cannot change code or read secrets. cron-job.org sends an
+email when it cannot start a run.
 
 ## Storage
 
