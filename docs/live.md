@@ -40,11 +40,14 @@ backtest numbers for the live model, same 650 days (2025-01-01 to 2026-10-12):
 
 The difference is −31 ± 7 EUR/day (one standard error).
 
-**Possible later addition: a LEAR variant with the wind forecast for D.** Every
-run logs in `input_checks` whether that forecast is published yet. If it turns
-out to arrive reliably before gate closure, or another source has it in time,
-add the variant as a *separate strategy* with its own start date. Do not switch
-the existing one, so that each track record comes from a single model.
+**No wind forecast for D in the live model** (decided 2026-12-29). ECMWF's
+weather forecast is out in time and was tested in place of ENTSO-E's. On 699
+backtest days it was worth +16 ± 6 EUR/day, almost all of it in 2025
+([README, Appendix A](../README.md#appendix-a-lear-forecaster-details)). The gain
+is small, did not show in 2026, and would add a data source that can fail every
+morning. Every run still logs in `input_checks` whether ENTSO-E's forecast is out
+yet. If wind is ever added, it must be a *separate strategy* with its own start
+date, so that each track record comes from a single model.
 
 **Refitting.** The backtest refits every 7 days from 2025-01-01, always a
 Wednesday. Live runs refit from scratch each day with training data ending the

@@ -335,7 +335,9 @@ day D. ENTSO-E only has to publish that forecast by 18:00 on D-1, after gate
 closure, and on the first live day it was not out in time. The live model
 therefore runs without it. On the same 650 backtest days that version earns
 1,463 instead of 1,493 EUR/day, or 80.7 % of perfect foresight instead of
-82.3 %.
+82.3 %. ECMWF's weather forecast is out in time, and in a backtest it won back
+about half of that, though only in 2025; see
+[Appendix A](#appendix-a-lear-forecaster-details).
 
 **What keeps the record honest.** The database refuses a forecast made after
 gate closure. Stored rows are never changed, a missed day stays missed, and
@@ -497,6 +499,36 @@ LEAR was already *more* accurate on holidays than on other days, probably
 because low holiday demand shows up in the load forecast. The flags are off
 by default.
 
+**Tried, small gain: a wind forecast that is out in time.** ENTSO-E's wind
+forecast for D comes after gate closure, so ECMWF's weather forecast was tested
+in its place (`run_wind_source.py`): wind speed at 100 m, forecast 48 hours
+ahead, averaged over six points in SE4 through a generic turbine curve. Its
+archive only starts in March 2024, too late to train on for the whole test. LEAR
+is therefore trained on ENTSO-E's forecasts of *past* days, and only the day
+being forecast uses ECMWF, converted to MW with a line fitted on earlier days.
+Results for 2025-01-01 to 2026-11-30 (699 days):
+
+| Wind forecast for D | MAE (EUR/MWh) | EUR/day | Share of perfect foresight | Gain (EUR/day) |
+|---|---:|---:|---:|---:|
+| none (live model) | 24.7 | 1,471 | 79.6 % | |
+| ECMWF, in time | 22.8 | 1,487 | 80.5 % | +16 ± 6 |
+| ENTSO-E, too late | 22.4 | 1,498 | 81.1 % | +27 ± 8 |
+
+(± is one standard error, from weekly averages.)
+
+- The error falls by 8 %, but profit rises by only 1 %. A likely reason: wind
+  mostly moves the price level of the whole day, while the battery earns from
+  differences within the day.
+- The gain is not steady: +30 ± 8 EUR/day in 2025, +1 ± 8 in 2026. ENTSO-E's
+  forecast shows the same pattern (+42 ± 12 and +11 ± 7).
+- A first test, trained directly on ECMWF wind, covered only 265 days in 2026
+  and found +4 ± 11 EUR/day. The setup above was chosen after that, to cover the
+  full period.
+
+**Conclusion:** the live model stays without a wind forecast for D. A gain of
+about 1 % that did not show in 2026 does not justify another data source that
+can fail every morning.
+
 ## Appendix B. Forecast distribution and scenarios
 
 **Forecast distribution.** For each quarter-hour, the price range comes from
@@ -633,6 +665,7 @@ python scripts/run_probabilistic.py --start 2025-01-01 --end 2026-10-13
 python scripts/run_stochastic.py --start 2025-01-01 --end 2026-10-13 --moment-match --tag full
 python scripts/run_resolution_check.py                # Section 3.2
 python scripts/run_wear.py                            # Section 3.4
+python scripts/run_wind_source.py                     # Appendix A, wind forecast
 python scripts/plot_cumulative.py                     # summary figure
 ```
 
@@ -668,6 +701,8 @@ tests/
   Transmission System Operators for Electricity): day-ahead prices for SE4
   and neighbouring zones, load and wind forecasts.
 - elprisetjustnu.se: Nord Pool day-ahead prices, used for cross-checking.
+- [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0): archived ECMWF wind
+  forecasts, used in the wind test in Appendix A.
 - Svenska kraftnät Mimer: balancing and reserve markets (planned).
 
 ## References
